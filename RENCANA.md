@@ -1,6 +1,6 @@
 # Rencana Demo Kasir (kafe, warung, dan sejenisnya)
 
-Status: menunggu persetujuan. Aplikasi belum dibuat. Semua gambar adalah mockup dengan data contoh.
+Status: disetujui dan sudah dibuat (ditambah tema warna, foto produk, dan unggah QRIS). Semua gambar adalah mockup dengan data contoh.
 
 ## Referensi
 
