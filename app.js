@@ -19,7 +19,7 @@ const THEMES = {
 };
 
 const DEFAULTS = {name:'Kopi Senja', type:'Kafe', address:'Jl. Contoh No. 1', note:'Terima kasih, mampir lagi!', logo:'', qris:'',
-  tax:0, service:0, paper:58, theme:'Kopi', colors:null, pinOwner:'1234', pinCashier:'0000'};
+  tax:0, service:0, paper:58, theme:'Kopi', colors:null, layout:'Foto besar', mine:[], pinOwner:'1234', pinCashier:'0000'};
 
 let db, S = {set:{...DEFAULTS}, products:[], trx:[], open:[], closes:[]};
 let role = null, page = 'Kasir', cat = 'Semua', cart = newCart(), pin = '';
@@ -67,10 +67,18 @@ function range() {
 }
 
 /* ---------- data contoh ---------- */
+// [nama, kategori, harga, modal, gambar]
+const USAHA = {
+  'Kafe': [['Es Kopi Susu','Kopi',18000,8000,'kopi susu'],['Americano','Kopi',15000,5000,'kopi hitam'],['Matcha Latte','Non-kopi',22000,10000,'matcha'],['Teh Manis','Non-kopi',6000,2000,'teh'],
+    ['Nasi Goreng','Makanan',20000,11000,'nasi goreng'],['Mie Rebus','Makanan',14000,7000,'mie'],['Roti Bakar','Camilan',16000,7000,'roti'],['Pisang Goreng','Camilan',12000,6000,'pisang'],['Air Mineral','Minuman',5000,3000,'air']],
+  'Warung makan': [['Nasi Ayam Goreng','Makanan',18000,11000,'ayam'],['Nasi Goreng','Makanan',15000,8000,'nasi goreng'],['Mie Goreng','Makanan',13000,7000,'mie'],['Bakso Kuah','Makanan',15000,8000,'bakso'],
+    ['Kentang Goreng','Camilan',10000,5000,'kentang'],['Es Teh','Minuman',5000,1500,'teh'],['Es Jeruk','Minuman',7000,3000,'jeruk'],['Kopi Hitam','Minuman',5000,2000,'kopi hitam']],
+  'Toko kelontong': [['Beras 5 kg','Sembako',75000,68000,'beras'],['Minyak Goreng 1 L','Sembako',19000,16500,'minyak'],['Gula 1 kg','Sembako',18000,15500,'gula'],['Telur 1 kg','Sembako',30000,27000,'telur'],
+    ['Mie Instan','Makanan',3500,2800,'mie instan'],['Sabun Mandi','Kebersihan',5000,3800,'sabun'],['Air Mineral','Minuman',4000,2500,'air']],
+};
+const menu = n => (USAHA[n] || []).map(([name, c, price, cost, art], i) => ({id:uid() + i, name, cat:c, price, cost, stock:60, img:'', art}));
 function sample() {
-  const p = [['Es Kopi Susu','Kopi',18000,8000],['Americano','Kopi',15000,5000],['Matcha Latte','Non-kopi',22000,10000],['Teh Manis','Non-kopi',6000,2000],
-    ['Nasi Goreng','Makanan',20000,11000],['Mie Rebus','Makanan',14000,7000],['Roti Bakar','Camilan',16000,7000],['Pisang Goreng','Camilan',12000,6000],['Air Mineral','Minuman',5000,3000]]
-    .map(([name, c, price, cost], i) => ({id:'p' + i, name, cat:c, price, cost, stock: i === 7 ? 3 : 60, img:''}));
+  const p = menu('Kafe').map((x, i) => ({...x, id:'p' + i, stock: i === 7 ? 3 : 60}));
   const trx = [], now = Date.now();
   for (let i = 90; i > 0; i--) {
     const items = [0, 1].map(k => { const x = p[(i * 7 + k * 4) % p.length]; return {id:x.id, name:x.name, price:x.price, cost:x.cost, qty:1 + (i + k) % 3}; });
@@ -81,21 +89,23 @@ function sample() {
 }
 
 /* ---------- tampilan ---------- */
+const colors = () => S.set.colors || [...(THEMES[S.set.theme] || THEMES.Kopi), '#ffffff'];
 function theme() {
-  const [side, accent, bg] = S.set.colors || THEMES[S.set.theme] || THEMES.Kopi;
+  const [side, accent, bg, card = '#ffffff'] = colors();
   // teks hitam/putih mengikuti terang-gelap warna pilihan pemilik
   const on = h => { const [r, g, b] = [1, 3, 5].map(i => { const v = parseInt(h.substr(i, 2), 16) / 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126*r + .7152*g + .0722*b > .179 ? '#000000' : '#ffffff'; };
   const s = document.documentElement.style;
   s.setProperty('--side', side); s.setProperty('--on-side', on(side));
   s.setProperty('--accent', accent); s.setProperty('--on-accent', on(accent));
-  s.setProperty('--bg', bg); s.setProperty('--ink', on(bg) === '#000000' ? '#231c17' : '#f4f4f4');
+  s.setProperty('--bg', bg); s.setProperty('--card', card); s.setProperty('--card-ink', on(card) === '#000000' ? '#231c17' : '#f4f4f4'); s.setProperty('--ink', on(bg) === '#000000' ? '#231c17' : '#f4f4f4');
 }
 let toastTimer;
 function toast(m) { $('#toast').textContent = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').textContent = '', 3500); }
 function modal(html) { const d = $('#dlg'); d.innerHTML = html; if (!d.open) d.showModal(); }
 const close = () => $('#dlg').close();
 const logo = () => S.set.logo ? `<img class="logo" src="${esc(S.set.logo)}" alt="">` : `<span class="logo">${esc(S.set.name.slice(0, 2).toUpperCase())}</span>`;
-const pic = (p, cls = '') => p.img ? `<img class="pic ${cls}" src="${esc(p.img)}" alt="">` : `<span class="pic ${cls}">${esc(p.name.slice(0, 2).toUpperCase())}</span>`;
+const artOf = p => p.img || ART[p.art || ART_NAME[p.name.toLowerCase()]] || ART.umum;
+const pic = (p, cls = '') => `<img class="pic ${cls}" src="${esc(artOf(p))}" alt="">`;
 const btn = (act, label, cls = '', arg = '') => `<button type="button" class="btn ${cls}" data-act="${act}" data-arg="${esc(arg)}">${label}</button>`;
 const chip = (act, v, cur) => `<button type="button" class="chip ${v === cur ? 'on' : ''}" aria-pressed="${v === cur}" data-act="${act}" data-arg="${esc(v)}">${esc(v)}</button>`;
 const field = (name, label, value, attr = '') => `<label>${label}<input name="${name}" value="${esc(value)}" ${attr}></label>`;
@@ -109,7 +119,7 @@ function render() {
       ${btn('key', 'Hapus', '', 'x')}${btn('key', 0, '', 0)}${btn('login', 'Masuk', 'pri')}</div>${hint}</div></div>`;
     return;
   }
-  const pages = role === 'Pemilik' ? ['Kasir','Riwayat','Tutup kasir','Produk','Laporan','Pengaturan'] : ['Kasir','Riwayat','Tutup kasir'];
+  const pages = role === 'Pemilik' ? ['Kasir','Riwayat','Tutup kasir','Produk','Tampilan','Laporan','Pengaturan'] : ['Kasir','Riwayat','Tutup kasir'];
   if (!pages.includes(page)) page = 'Kasir';
   $('#app').innerHTML = `<div class="shell"><nav><div class="brand">${logo()}<span>${esc(S.set.name)}</span></div>
     ${pages.map(p => `<button type="button" class="${p === page ? 'on' : ''}" data-act="go" data-arg="${p}">${p}</button>`).join('')}
@@ -121,7 +131,7 @@ const VIEWS = {
     const cats = ['Semua', ...new Set(S.products.map(p => p.cat))];
     if (!cats.includes(cat)) cat = 'Semua';
     const t = totals(cart.items, cart.disc, S.set);
-    return `<div class="row">${cats.map(c => chip('cat', c, cat)).join('')}</div><div class="pos"><div class="grid">
+    return `<div class="row">${cats.map(c => chip('cat', c, cat)).join('')}${role === 'Pemilik' ? btn('edit', '+ Tambah produk') : ''}</div><div class="pos"><div class="grid ${S.set.layout === 'Foto kecil' ? 'kecil' : S.set.layout === 'Daftar' ? 'daftar' : ''}">
     ${S.products.filter(p => cat === 'Semua' || p.cat === cat).map(p => `<button type="button" class="item" data-act="add" data-arg="${p.id}" ${p.stock === 0 ? 'disabled' : ''}>
       ${pic(p)}<b>${esc(p.name)}</b><br>${rp(p.price)}<br><span class="mute">${p.stock === null ? '' : p.stock === 0 ? 'Habis' : 'Stok ' + p.stock}</span></button>`).join('') || '<p>Belum ada produk. Tambahkan di menu Produk.</p>'}
     </div><div class="card" id="cart"><h2>Pesanan</h2>${S.open.length ? btn('openlist', `Open bill (${S.open.length})`) : ''}
@@ -156,7 +166,7 @@ const VIEWS = {
   },
   'Produk'() {
     return `<div class="row"><h1>Produk</h1>${btn('edit', 'Tambah produk', 'pri')}</div><div class="card scroll"><table><tr><th>Foto</th><th>Nama</th><th>Kategori</th><th class="n">Harga</th><th class="n">Modal</th><th class="n">Stok</th><th></th></tr>
-    ${S.products.map(p => `<tr><td>${pic(p, 'thumb')}</td><td>${esc(p.name)}</td><td>${esc(p.cat)}</td><td class="n">${rp(p.price)}</td><td class="n">${rp(p.cost)}</td>
+    ${S.products.map(p => `<tr><td><label class="ganti" title="Ganti foto">${pic(p, 'thumb')}<span>Ganti</span><input type="file" accept="image/*" data-photo="${p.id}" aria-label="Ganti foto ${esc(p.name)}"></label></td><td>${esc(p.name)}</td><td>${esc(p.cat)}</td><td class="n">${rp(p.price)}</td><td class="n">${rp(p.cost)}</td>
       <td class="n">${p.stock === null ? '∞' : p.stock <= 5 ? 'Menipis: ' + p.stock : p.stock}</td><td class="n">${btn('edit', 'Ubah', '', p.id)}</td></tr>`).join('')}</table></div>`;
   },
   'Laporan'() {
@@ -173,13 +183,23 @@ const VIEWS = {
     <div class="card"><h2>Terlaris</h2>${d.top.slice(0, 5).map(([n, q]) => `<div class="sp"><span>${esc(n)}</span><span>${q}</span></div>`).join('') || '-'}</div>
     <div class="row">${btn('xlsx', 'Unduh Excel', 'pri')}${btn('pdf', 'Unduh PDF')}</div>`;
   },
+  'Tampilan'() {
+    const s = S.set, cols = colors();
+    return `<h1>Tampilan dan template</h1><p class="mute">Perubahan langsung tersimpan.</p>
+    <div class="card"><h2>1. Template warna</h2><div class="row themes">${Object.entries(THEMES).map(([n, c]) =>
+      `<button type="button" class="chip ${!s.colors && s.theme === n ? 'on' : ''}" data-act="theme" data-arg="${n}"><i style="background:${c[1]}"></i>${n}</button>`).join('')}</div></div>
+    <div class="card"><h2>2. Warna sendiri</h2><div class="row">${['Menu samping','Tombol','Latar','Kartu'].map((l, i) => `<label>${l}<input type="color" data-color="${i}" value="${cols[i] || '#ffffff'}"></label>`).join('')}</div>
+      <form class="row" data-form="mine">${field('name', 'Simpan sebagai template saya', '', 'required maxlength="30" placeholder="Contoh: Ramadan"')}<button class="btn pri">Simpan template</button></form>
+      <div class="row themes">${s.mine.map((m, i) => `<span><button type="button" class="chip" data-act="usemine" data-arg="${i}"><i style="background:${esc(m.colors[1])}"></i>${esc(m.name)}</button> ${btn('delmine', 'Hapus', '', i)}</span>`).join('')}</div></div>
+    <div class="card"><h2>3. Susunan menu di Kasir</h2><div class="row">${['Foto besar','Foto kecil','Daftar'].map(v => chip('layout', v, s.layout)).join('')}</div></div>
+    <div class="card"><h2>4. Produk</h2><p>Mulai dari contoh menu, lalu ubah sesuai usahamu. Riwayat penjualan tidak terhapus.</p>
+      <div class="row">${Object.keys(USAHA).map(n => btn('usahaask', n, '', n)).join('')}${btn('usahaask', 'Kosong, isi sendiri', 'danger', 'Kosong')}</div>
+      <div class="row">${btn('edit', '+ Tambah produk', 'pri')}${btn('go', 'Atur produk dan foto', '', 'Produk')}</div></div>`;
+  },
   'Pengaturan'() {
-    const s = S.set, cols = s.colors || THEMES[s.theme];
+    const s = S.set;
     const image = (k, label) => `<label>${label}<input type="file" accept="image/*" data-img="${k}"></label>${s[k] ? `<div class="row"><img src="${esc(s[k])}" alt="${label}" style="max-height:90px">${btn('delimg', 'Hapus', '', k)}</div>` : ''}`;
-    return `<h1>Pengaturan</h1><div class="card"><h2>Tema warna</h2><div class="row themes">${Object.entries(THEMES).map(([n, c]) =>
-      `<button type="button" class="chip ${!s.colors && s.theme === n ? 'on' : ''}" data-act="theme" data-arg="${n}"><i style="background:${c[1]}"></i>${n}</button>`).join('')}</div>
-    <div class="row">${['Samping','Tombol','Latar'].map((l, i) => `<label>${l}<input type="color" data-color="${i}" value="${cols[i]}"></label>`).join('')}</div></div>
-    <form class="card" data-form="set"><h2>Toko</h2>${field('name', 'Nama toko', s.name, 'required maxlength="40"')}
+    return `<h1>Pengaturan</h1><form class="card" data-form="set"><h2>Toko</h2>${field('name', 'Nama toko', s.name, 'required maxlength="40"')}
     <label>Peruntukan<select name="type">${['Kafe','Warung','Resto','Toko','Lainnya'].map(v => `<option ${v === s.type ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
     ${field('address', 'Alamat dan telepon', s.address)}${field('note', 'Catatan bawah struk', s.note)}
     ${field('service', 'Service (%)', s.service, 'type="number" min="0" max="100" step="any"')}${field('tax', 'Pajak (%)', s.tax, 'type="number" min="0" max="100" step="any"')}
@@ -322,6 +342,7 @@ const ACT = {
     ${field('price', 'Harga jual', p.price, 'type="number" min="0" required')}${field('cost', 'Modal', p.cost, 'type="number" min="0"')}
     ${field('stock', 'Stok (kosongkan kalau tidak dihitung)', p.stock ?? '', 'type="number" min="0" step="1"')}
     ${p.img ? `<img src="${esc(p.img)}" alt="" style="max-height:90px"><label><input type="checkbox" name="noimg" style="width:auto;display:inline;min-height:0"> Hapus foto</label>` : ''}
+    <label>Gambar bawaan (dipakai kalau tidak ada foto)<select name="art"><option value="">Otomatis</option>${Object.keys(ART).map(k => `<option ${k === p.art ? 'selected' : ''}>${k}</option>`).join('')}</select></label>
     <label>Foto produk<input type="file" name="photo" accept="image/*"></label>
     <div class="row"><button class="btn pri">Simpan</button>${p.id ? btn('delask', 'Hapus produk', 'danger', p.id) : ''}${btn('close', 'Batal')}</div></form>`);
   },
@@ -330,6 +351,11 @@ const ACT = {
   mode(m) { rep.mode = m; render(); },
   xlsx, pdf,
   async theme(n) { S.set.theme = n; S.set.colors = null; await save('set'); render(); },
+  async usemine(i) { const m = S.set.mine[i]; S.set.colors = [...m.colors]; S.set.layout = m.layout; await save('set'); render(); },
+  async delmine(i) { S.set.mine.splice(i, 1); await save('set'); render(); },
+  async layout(v) { S.set.layout = v; await save('set'); render(); },
+  usahaask(n) { modal(`<p>Daftar produk sekarang (termasuk fotonya) akan diganti dengan template ${esc(n)}.</p><div class="row">${btn('usaha', 'Ganti produk', 'danger', n)}${btn('close', 'Batal')}</div>`); },
+  async usaha(n) { S.products = menu(n); S.open = []; cart = newCart(); cat = 'Semua'; await save('products', 'open'); close(); page = n === 'Kosong' ? 'Produk' : 'Kasir'; render(); },
   async delimg(k) { S.set[k] = ''; await save('set'); render(); },
   backup() {
     const a = document.createElement('a');
@@ -354,12 +380,16 @@ async function shrink(file, max, type = 'image/jpeg') {
 }
 
 const FORMS = {
+  async mine(f) {
+    S.set.mine = [...S.set.mine, {name:f.name.trim(), colors:[...colors()], layout:S.set.layout}];
+    await save('set'); render(); toast('Template disimpan.');
+  },
   pay: f => finish(f.method, f.paid),
   async product(f) {
     const old = S.products.find(x => x.id === f.id);
     let img = f.noimg ? '' : old?.img || '';
     if (f.photo.size) img = await shrink(f.photo, 480);
-    const p = {id:f.id || uid(), name:f.name.trim(), cat:f.cat.trim(), price:num(f.price), cost:num(f.cost), stock:f.stock === '' ? null : Math.floor(num(f.stock)), img};
+    const p = {id:f.id || uid(), name:f.name.trim(), cat:f.cat.trim(), price:num(f.price), cost:num(f.cost), stock:f.stock === '' ? null : Math.floor(num(f.stock)), img, art:f.art};
     old ? Object.assign(old, p) : S.products.push(p);
     await save('products'); close(); render();
   },
@@ -400,7 +430,8 @@ document.addEventListener('change', async e => {
   try {
     if (d.cart === 'disc') render();
     else if (d.rep) { rep[d.rep] = el.value; render(); }
-    else if (d.color) { S.set.colors = [...(S.set.colors || THEMES[S.set.theme])]; S.set.colors[d.color] = el.value; await save('set'); render(); }
+    else if (d.color) { S.set.colors = [...colors()]; S.set.colors[d.color] = el.value; await save('set'); render(); }
+    else if (d.photo && el.files[0]) { S.products.find(p => p.id === d.photo).img = await shrink(el.files[0], 480); await save('products'); render(); }
     else if (d.img && el.files[0]) { S.set[d.img] = await shrink(el.files[0], d.img === 'qris' ? 900 : 300, 'image/png'); await save('set'); render(); }
     else if ('restore' in d && el.files[0]) await restore(el.files[0]);
   } catch (err) { console.error(err); toast('File tidak bisa dibaca.'); }
@@ -415,7 +446,7 @@ async function restore(file) {
   const hex = c => /^#[0-9a-f]{6}$/i.test(c);
   const ok = x?.set && typeof x.set.name === 'string' && ['products','trx','open','closes'].every(k => Array.isArray(x[k]))
     && x.products.every(p => /^\w+$/.test(p.id) && typeof p.name === 'string') && x.trx.every(t => typeof t.no === 'string' && Array.isArray(t.items))
-    && (!x.set.colors || (x.set.colors.length === 3 && x.set.colors.every(hex)));
+    && [x.set.colors || [], ...(x.set.mine || []).map(m => m.colors)].every(c => Array.isArray(c) && c.length <= 4 && c.every(hex));
   if (!ok) return toast('Itu bukan file cadangan kasir.');
   S = {set:{...DEFAULTS, ...x.set}, products:x.products, trx:x.trx, open:x.open, closes:x.closes};
   cart = newCart(); await save('set', 'products', 'trx', 'open', 'closes'); render(); toast('Data dipulihkan.');

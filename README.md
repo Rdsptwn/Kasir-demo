@@ -6,7 +6,7 @@ PIN awal: Pemilik `1234`, Kasir `0000`. Ganti di Pengaturan.
 
 ## Fitur
 Kasir dengan open bill, diskon, service, pajak; tunai, QRIS, transfer; struk 58/80 mm; produk dengan foto dan stok;
-tutup kasir; laporan harian sampai tahunan atau rentang waktu, unduh Excel/PDF; tema warna; cadangkan/pulihkan.
+tutup kasir; menu Tampilan (template warna, warna sendiri, susunan menu, template usaha Kafe/Warung/Toko); laporan harian sampai tahunan atau rentang waktu, unduh Excel/PDF; tema warna; cadangkan/pulihkan.
 
 ## QRIS
 Pemilik mengunggah gambar QRIS statis miliknya. Kasir mencocokkan dana masuk di aplikasi merchant, lalu mencentang konfirmasi.
