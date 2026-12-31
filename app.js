@@ -23,6 +23,9 @@ const DEFAULTS = {name:'Kopi Senja', type:'Kafe', address:'Jl. Contoh No. 1', no
 
 let db, S = {set:{...DEFAULTS}, products:[], trx:[], open:[], closes:[]};
 let role = null, page = 'Kasir', cat = 'Semua', cart = newCart(), pin = '';
+// mode pelanggan bertahan walau halaman dimuat ulang, supaya layar kasir tidak terbuka ke pelanggan
+let kiosk = (() => { try { return localStorage.getItem('kasir-kiosk') === '1'; } catch { return false; } })();
+function setKiosk(v) { kiosk = v; try { localStorage.setItem('kasir-kiosk', v ? '1' : ''); } catch {} }
 let rep = {mode:'harian', date:localInput(new Date(), 10), from:'', to:''};
 
 function newCart() { return {id:null, table:'', note:'', disc:0, items:[]}; }
@@ -100,8 +103,8 @@ function theme() {
   s.setProperty('--bg', bg); s.setProperty('--card', card); s.setProperty('--card-ink', on(card) === '#000000' ? '#231c17' : '#f4f4f4'); s.setProperty('--ink', on(bg) === '#000000' ? '#231c17' : '#f4f4f4');
 }
 let toastTimer;
-function toast(m) { $('#toast').textContent = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').textContent = '', 3500); }
-function modal(html) { const d = $('#dlg'); d.innerHTML = html; if (!d.open) d.showModal(); }
+function toast(m) { ($('#dlg').open ? $('#dlg') : document.body).appendChild($('#toast') || Object.assign(document.createElement('div'), {id:'toast'})); $('#toast').textContent = m; clearTimeout(toastTimer); toastTimer = setTimeout(() => $('#toast').textContent = '', 3500); }
+function modal(html) { const d = $('#dlg'); if (d.contains($('#toast'))) document.body.appendChild($('#toast')); d.innerHTML = html; if (!d.open) d.showModal(); }
 const close = () => $('#dlg').close();
 const logo = () => S.set.logo ? `<img class="logo" src="${esc(S.set.logo)}" alt="">` : `<span class="logo">${esc(S.set.name.slice(0, 2).toUpperCase())}</span>`;
 const artOf = p => p.img || ART[p.art || ART_NAME[p.name.toLowerCase()]] || ART.umum;
@@ -112,6 +115,7 @@ const field = (name, label, value, attr = '') => `<label>${label}<input name="${
 
 function render() {
   theme(); document.title = S.set.name + ' · Kasir';
+  if (kiosk) { $('#app').innerHTML = kioskView(); return; }
   if (!role) {
     const hint = S.set.pinOwner === '1234' && S.set.pinCashier === '0000' ? '<p class="mute">Demo: Pemilik 1234 · Kasir 0000</p>' : '';
     $('#app').innerHTML = `<div class="login"><div class="card">${logo()}<h1>${esc(S.set.name)}</h1><p>Masukkan PIN</p>
@@ -123,6 +127,7 @@ function render() {
   if (!pages.includes(page)) page = 'Kasir';
   $('#app').innerHTML = `<div class="shell"><nav><div class="brand">${logo()}<span>${esc(S.set.name)}</span></div>
     ${pages.map(p => `<button type="button" class="${p === page ? 'on' : ''}" data-act="go" data-arg="${p}">${p}</button>`).join('')}
+    <button type="button" data-act="kiosk">Mode pelanggan</button>
     <button type="button" data-act="logout">Keluar (${role})</button></nav><main>${VIEWS[page]()}</main></div>`;
 }
 
@@ -145,7 +150,7 @@ const VIEWS = {
       ${t.service ? `<div class="sp"><span>Service</span><span>${rp(t.service)}</span></div>` : ''}
       ${t.tax ? `<div class="sp"><span>Pajak</span><span>${rp(t.tax)}</span></div>` : ''}
       <div class="sp big"><span>Total</span><span>${rp(t.total)}</span></div>
-      <div class="row">${btn('pay', 'Bayar', 'pri', 'Tunai')}${btn('hold', 'Simpan bill')}${btn('clear', 'Kosongkan')}</div></div></div>
+      <div class="row">${btn('pay', 'Bayar', 'pri', cart.pay || 'Tunai')}${btn('hold', 'Simpan bill')}${btn('clear', 'Kosongkan')}</div></div></div>
     ${cart.items.length ? btn('tocart', `Lihat pesanan · ${rp(t.total)}`, 'pri tocart') : ''}`;
   },
   'Riwayat'() {
@@ -210,6 +215,26 @@ const VIEWS = {
     <div class="row">${btn('wipeask', 'Muat ulang data contoh', '', 'sample')}${btn('wipeask', 'Mulai toko kosong', 'danger', 'empty')}</div></div>`;
   },
 };
+
+/* ---------- mode pelanggan (tablet di meja kasir) ---------- */
+function kioskView() {
+  const cats = ['Semua', ...new Set(S.products.map(p => p.cat))];
+  if (!cats.includes(cat)) cat = 'Semua';
+  const t = totals(cart.items, 0, S.set);
+  return `<main class="kiosk"><div class="row">${logo()}<h1 style="margin:0;flex:1">${esc(S.set.name)}</h1>${btn('unlockask', 'Khusus kasir')}</div>
+  <div class="row">${cats.map(c => chip('cat', c, cat)).join('')}</div><div class="pos"><div class="grid">
+  ${S.products.filter(p => cat === 'Semua' || p.cat === cat).map(p => `<button type="button" class="item" data-act="add" data-arg="${p.id}" ${p.stock === 0 ? 'disabled' : ''}>
+    ${pic(p)}<b>${esc(p.name)}</b><br>${rp(p.price)}<br><span class="mute">${p.stock === 0 ? 'Habis' : ''}</span></button>`).join('') || '<p>Menu belum tersedia.</p>'}
+  </div><div class="card" id="cart"><h2>Pesananmu</h2>
+    ${cart.items.map((i, k) => `<div class="sp"><span>${esc(i.name)}<br><span class="mute">${rp(i.price * i.qty)}</span></span><span class="qty">
+      <button type="button" data-act="qty" data-arg="${k},-1" aria-label="Kurangi">−</button> ${i.qty} <button type="button" data-act="qty" data-arg="${k},1" aria-label="Tambah">+</button></span></div>`).join('') || '<p class="mute">Pencet menu yang mau dipesan.</p>'}
+    <label>Nama kamu<input data-cart="table" maxlength="30" value="${esc(cart.table)}"></label>
+    <label>Catatan (misal: less sugar)<input data-cart="note" maxlength="100" value="${esc(cart.note)}"></label>
+    ${t.service ? `<div class="sp"><span>Service</span><span>${rp(t.service)}</span></div>` : ''}${t.tax ? `<div class="sp"><span>Pajak</span><span>${rp(t.tax)}</span></div>` : ''}
+    <div class="sp big"><span>Total</span><span>${rp(t.total)}</span></div>
+    <div class="row">${btn('order', 'Bayar tunai di kasir', 'pri', 'Tunai')}${btn('order', 'Bayar QRIS', 'pri', 'QRIS')}${cart.items.length ? btn('clear', 'Batal') : ''}</div></div></div>
+  ${cart.items.length ? btn('tocart', `Lihat pesanan · ${rp(t.total)}`, 'pri tocart') : ''}</main>`;
+}
 
 /* ---------- laporan ---------- */
 function report() {
@@ -300,6 +325,22 @@ const ACT = {
     if (!role) toast('PIN salah.');
     pin = ''; render();
   },
+  kiosk() {
+    if (cart.items.length) return toast('Simpan atau kosongkan pesanan yang sekarang dulu.');
+    cart = newCart(); cat = 'Semua'; role = null; setKiosk(true); render();
+  },
+  unlockask() { modal(`<h2>Khusus kasir</h2><form data-form="unlock">${field('pin', 'PIN', '', 'type="password" inputmode="numeric" autocomplete="off" required')}<div class="row"><button class="btn pri">Buka</button>${btn('close', 'Kembali')}</div></form>`); },
+  async order(method) {
+    if (!cart.items.length) return toast('Pilih menu dulu.');
+    const day = localInput(new Date(), 10), n = (S.set.queue?.day === day ? S.set.queue.n : 0) + 1;
+    const no = 'A-' + String(n).padStart(2, '0'), t = totals(cart.items, 0, S.set);
+    S.set.queue = {day, n};
+    S.open = [...S.open, {...cart, id:uid(), table:cart.table.trim() ? `${no} · ${cart.table.trim()}` : no, pay:method}];
+    cart = newCart(); await save('set', 'open'); render();
+    modal(`<div style="text-align:center"><p>Nomor pesananmu</p><p style="font-size:48px;font-weight:700">${no}</p><p class="big">${rp(t.total)}</p>
+      ${method === 'QRIS' && S.set.qris ? `<img class="qris" src="${esc(S.set.qris)}" alt="QRIS toko"><p>Scan lalu tunjukkan bukti bayar ke kasir.</p>` : `<p>Silakan bayar ${method === 'QRIS' ? 'QRIS ' : ''}di kasir.</p>`}
+      ${btn('close', 'Selesai', 'pri')}</div>`);
+  },
   logout() { role = null; cart = newCart(); close(); render(); },
   go(p) { page = p; render(); },
   cat(c) { cat = c; render(); },
@@ -323,7 +364,7 @@ const ACT = {
     S.open = [...S.open.filter(o => o.id !== cart.id), cart];
     cart = newCart(); await save('open'); render(); toast('Bill disimpan.');
   },
-  openlist() { modal(`<h2>Open bill</h2>${S.open.map(o => `<div class="sp"><span>${esc(o.table || 'Tanpa nama')} · ${rp(totals(o.items, o.disc, S.set).total)}</span>${btn('resume', 'Buka', '', o.id)}</div>`).join('')}${btn('close', 'Tutup')}`); },
+  openlist() { modal(`<h2>Open bill</h2>${S.open.map(o => `<div class="sp"><span>${esc(o.table || 'Tanpa nama')}${o.pay ? ' · ' + esc(o.pay) : ''} · ${rp(totals(o.items, o.disc, S.set).total)}</span>${btn('resume', 'Buka', '', o.id)}</div>`).join('')}${btn('close', 'Tutup')}`); },
   resume(id) {
     if (cart.items.length && cart.id !== id) { close(); return toast('Simpan atau kosongkan pesanan yang sekarang dulu.'); }
     cart = structuredClone(S.open.find(o => o.id === id)); close(); render();
@@ -380,6 +421,11 @@ async function shrink(file, max, type = 'image/jpeg') {
 }
 
 const FORMS = {
+  unlock(f) {
+    role = f.pin === S.set.pinOwner ? 'Pemilik' : f.pin === S.set.pinCashier ? 'Kasir' : null;
+    if (!role) return toast('PIN salah.');
+    setKiosk(false); cart = newCart(); page = 'Kasir'; close(); render();
+  },
   async mine(f) {
     S.set.mine = [...S.set.mine, {name:f.name.trim(), colors:[...colors()], layout:S.set.layout}];
     await save('set'); render(); toast('Template disimpan.');

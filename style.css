@@ -35,6 +35,8 @@ input[type=color]{width:70px;padding:3px}
 .grid.daftar{grid-template-columns:1fr}.daftar .item{display:grid;grid-template-columns:72px 1fr auto;gap:0 10px;align-items:center}
 .daftar .pic{grid-row:1/4;margin:0}.daftar .item br{display:none}.daftar .item b{grid-column:2}.daftar .item .mute{grid-column:2}
 .ganti{position:relative;margin:0;text-align:center;cursor:pointer}.ganti input{position:absolute;inset:0;opacity:0;cursor:pointer}.ganti:focus-within{outline:3px solid var(--accent)}
+.kiosk{max-width:1200px;margin:0 auto;width:100%}
+@media(min-width:761px){.kiosk .pos>.card{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}}
 .scroll{overflow-x:auto}
 table{width:100%;border-collapse:collapse}th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}.n{text-align:right;white-space:nowrap}
 .void{text-decoration:line-through;color:var(--mute)}
